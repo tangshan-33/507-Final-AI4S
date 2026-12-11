@@ -1,9 +1,0 @@
-只用这个新文件夹里的文件。
-
-1. 打开 https://github.com/tangshan-33/507-Final-AI4S
-2. 点 Add file → Upload files。空仓库就点 uploading an existing file。
-3. 打开“上传GitHub”文件夹，全选里面的内容，拖进网页，点 Commit changes。不要只拖外层“上传GitHub”文件夹。
-4. 回到课程提交页面，提交“最终论文.pdf”和“github_link.txt”。
-
-论文已修正链接、恢复模板间距、放大图表，编译后共5页。README已写好。
-results.zip是实验输出包，保持压缩状态上传；README里已经写好运行时的解压命令。
