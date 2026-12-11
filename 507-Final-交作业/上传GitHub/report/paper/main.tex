@@ -1,0 +1,173 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+
+\begin{document}
+
+\title{Reading Openness to Experience from Tweets:\\ Character N-grams, Sentence Embeddings, and Fine-Tuned BERT Compared}
+
+\author{\IEEEauthorblockN{Tangshan Yue}
+\IEEEauthorblockA{\textit{DATASCI 507, University of Michigan}\\
+Ann Arbor, MI, USA\\
+tangshan@umich.edu}}
+
+\bstctlcite{BSTcontrol}
+\maketitle
+
+\begin{abstract}
+Pretrained language models are increasingly used to infer personality from text, yet it is unclear which kind of representation carries the signal. We study this question for Openness to Experience on Twitter. Using PANPersonality-open from Hugging Face (294 PAN 2015 English Twitter users, 2{,}736 text chunks, BFI-10 Openness split at the median), we compare word and character TF-IDF with three encoders---a general MiniLM, its sentence-embedding version all-MiniLM-L6-v2, and BERT-base---each frozen or fine-tuned with a linear or multilayer perceptron (MLP) head, under author-grouped five-fold cross-validation. All models beat the majority floor (chunk-level macro-F1 0.401). Fine-tuned BERT reaches 0.777, only 0.019 above character TF-IDF and within one fold standard deviation; at the author level, frozen BERT with an MLP head is best (macro-F1 0.843). Sentence-embedding training lowers the macro-F1 of frozen features with an MLP head by 0.044. The models fail on the same people: 16 of the 21 authors missed by three model families are low in Openness yet write in the conversational style typical of high scorers. An open-vocabulary analysis links higher Openness to conversational, second-person language and lower Openness to technology and news vocabulary and to Spanish function words.
+\end{abstract}
+
+\begin{IEEEkeywords}
+personality prediction, openness to experience, author profiling, BERT, MiniLM, TF-IDF, differential language analysis
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+The Big Five model describes personality along five broad dimensions; Openness to Experience captures intellectual curiosity and receptiveness to new experiences \cite{mairesse2007}. Personality predicts outcomes including mortality, divorce, and occupational attainment \cite{roberts2007}. Language-based assessment seeks to supplement self-report questionnaires with the text people already produce \cite{lynn2020}.
+
+Openness was the easiest trait to recognize from student essays in classification, regression, and ranking \cite{mairesse2007}. Open-vocabulary methods extend dictionary-based counts to words, phrases, and topics. Differential language analysis (DLA) of Facebook posts from about 75{,}000 volunteers outperformed dictionary-based personality prediction \cite{schwartz2013}. Related work visualized Big Five language profiles \cite{kern2014} and compared five vocabulary-based methods on more than 65{,}000 users \cite{eichstaedt2021}. These approaches nevertheless depend on large samples \cite{schwartz2013}.
+
+Pretrained models offer reusable representations: BERT learns from unlabeled text \cite{devlin2019}, while sentence-embedding models additionally align semantically similar sentences \cite{reimers2019}. Prompted large language models (LLMs) can also infer Big Five traits from Facebook posts without task-specific training \cite{peters2024}. It remains unclear whether the personality signal benefits most from general pretraining, sentence-semantic training, or task-specific fine-tuning.
+
+Most of this evidence comes from Facebook, where message-level attention also showed that only a small subset of a user's posts may be particularly informative for predicting Openness \cite{lynn2020}. On Twitter, the PAN 2015 author-profiling shared task released a multilingual corpus labeled with self-reported BFI-10 scores \cite{rangel2015,rammstedt2007}. Fine-tuned BERT and RoBERTa have since been probed with Integrated Gradients to check whether their decisions agree with personality theory \cite{saeteros2025}, and LLM-based studies evaluated ChatGPT on PAN 2015 and essays \cite{ji2023}, found the inferences of GPT-4o and Gemini 1.5 Pro most stable over time and most consistent across models for Openness and Extraversion \cite{marengo2026}, and used reinforcement learning to select informative tweets for prompt-based profiling on PAN 2015 \cite{hofmann2025}.
+
+Three gaps motivate this study. First, studies usually report one headline metric for one model family, so it is unclear how much a general pretrained encoder, a sentence-embedding model, or fine-tuning adds over traditional features on a sample as small as PAN 2015. Second, little is known about whether different models fail on the same people and what those people have in common. Third, the label itself is fragile: binarizing PAN Openness at zero leaves a single low-Openness author in a test set of 138 \cite{hofmann2025}. We therefore split Openness at the median and compare traditional statistical features (word and character TF-IDF), a model optimized for sentence semantics (all-MiniLM-L6-v2), and a general pretrained language model adapted by fine-tuning (BERT). Our contributions are:
+\begin{itemize}
+\item a controlled benchmark of 15 configurations under author-grouped five-fold cross-validation, evaluated at chunk and author level and including a clean test of sentence-embedding training;
+\item an analysis of which authors the models misclassify in common, and of how consistently each model labels the texts of one author;
+\item an open-vocabulary language profile of Openness on Twitter, compared with findings from essays and Facebook.
+\end{itemize}
+Code and results:\par\noindent
+\url{https://github.com/tangshan-33/507-Final-AI4S}.
+
+\section{Method}
+
+\subsection{Data and Problem Formulation}
+We use PANPersonality-open \cite{hfdata}, a Hugging Face release of the English part of the PAN 2015 corpus (152 training and 142 test users) \cite{rangel2015}. Each example is a chunk of concatenated tweets with an author ID, self-reported gender and age group, and BFI-10 trait scores normalized to $[-0.5, 0.5]$ \cite{rangel2015,rammstedt2007}. Pooling the provided splits gives 2{,}736 chunks from 294 authors (3--10 chunks per author, mean 9.3), balanced by gender (147/147) and skewed to younger users (18--24: 114, 25--34: 118, 35--49: 42, 50+: 20). The Openness score takes only seven distinct values and its median (0.2) is shared by 67 authors; the median split yields 197 high and 97 low authors (66.8\% of chunks are high).
+
+A model reads the text of one chunk $x$, outputs $p(x)=P(\text{high Openness}\mid x)$, and predicts high when $p(x)\ge 0.5$. An author is classified by the mean of $p$ over the author's chunks.
+
+\subsection{Models}
+\emph{Floor and traditional statistics.} The floor predicts the training-set share of the high class. Two TF-IDF \cite{salton1988} representations feed a logistic regression \cite{pedregosa2011}: word unigrams (vocabulary) and character 2--5-grams inside word boundaries (spelling, punctuation, emoji; minimum document frequency 2, sublinear term frequency, case kept).
+
+\emph{Encoders.} Three Hugging Face Hub checkpoints are used: (i) \emph{MiniLM general}, a six-layer version of MiniLM \cite{wang2020} with 384-dimensional states \cite{hfminilm}; (ii) \emph{MiniLM sentence}, all-MiniLM-L6-v2, which starts from (i) and is further trained with a contrastive objective on more than one billion sentence pairs \cite{hfallminilm,reimers2019}; and (iii) BERT-base-uncased \cite{devlin2019}. Because (i) and (ii) share architecture and initialization, comparing them isolates the effect of sentence-semantic training. Each encoder reads at most 256 word pieces and represents a chunk by attention-masked mean pooling of its last hidden states \cite{hfallminilm}, implemented with Hugging Face Transformers \cite{wolf2020}.
+
+\emph{Heads and training.} Given the small sample of 294 independently labeled authors, we compare frozen and fine-tuned encoders to assess whether fine-tuning improves generalization. \emph{Frozen} embeddings are standardized and fed to a logistic regression or to an MLP with 256 hidden units. \emph{Fine-tuned} models attach a linear head or an MLP head (256 ReLU units), both with dropout 0.1, and update all weights in PyTorch \cite{paszke2019} with AdamW \cite{loshchilov2017} (weight decay 0.01, batch size 16, 10\% linear warm-up, gradient clipping at 1.0) for up to eight epochs at learning rates $2\times10^{-5}$ and $5\times10^{-5}$, both starting from the same weights and batch order. All losses use balanced class weights.
+
+\begin{table*}[t]
+\caption{Five-fold author-grouped cross-validation (mean over folds, SD in parentheses). Rec$_\text{hi}$ and Rec$_\text{lo}$: author-level recall of high- and low-Openness authors from pooled out-of-fold predictions. Bold: best non-floor value per column.}
+\label{tab:main}
+\centering
+\footnotesize
+\begin{tabular}{llcccccc}
+\toprule
+ & & \multicolumn{2}{c}{Chunk level} & \multicolumn{2}{c}{Author level} & \multicolumn{2}{c}{Author recall} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+Representation & Head & Macro-F1 & AUC & Macro-F1 & AUC & Rec$_\text{hi}$ & Rec$_\text{lo}$ \\
+\midrule
+Majority class & -- & 0.401 (.001) & 0.500 (.000) & 0.401 (.003) & 0.500 (.000) & 1.000 & 0.000 \\
+Word TF-IDF & linear & 0.732 (.037) & 0.823 (.050) & 0.816 (.060) & 0.902 (.060) & \textbf{0.970} & 0.619 \\
+Character TF-IDF & linear & 0.758 (.051) & 0.852 (.048) & 0.777 (.061) & \textbf{0.921} (.065) & 0.964 & 0.546 \\
+\midrule
+MiniLM general, frozen & linear & 0.678 (.038) & 0.751 (.052) & 0.777 (.061) & 0.864 (.080) & 0.868 & 0.680 \\
+ & MLP & 0.755 (.054) & 0.825 (.050) & 0.814 (.041) & 0.915 (.054) & 0.929 & 0.670 \\
+MiniLM general, fine-tuned & linear & 0.736 (.064) & 0.819 (.068) & 0.795 (.082) & 0.883 (.085) & 0.904 & 0.670 \\
+ & MLP & 0.721 (.047) & 0.802 (.066) & 0.762 (.067) & 0.867 (.077) & 0.914 & 0.588 \\
+\midrule
+MiniLM sentence, frozen & linear & 0.675 (.057) & 0.747 (.076) & 0.773 (.127) & 0.857 (.113) & 0.827 & 0.732 \\
+ & MLP & 0.711 (.057) & 0.796 (.063) & 0.805 (.085) & 0.895 (.082) & 0.919 & 0.670 \\
+MiniLM sentence, fine-tuned & linear & 0.751 (.043) & 0.829 (.046) & 0.802 (.100) & 0.899 (.059) & 0.909 & 0.680 \\
+ & MLP & 0.746 (.063) & 0.833 (.060) & 0.799 (.089) & 0.900 (.080) & 0.904 & 0.680 \\
+\midrule
+BERT-base, frozen & linear & 0.706 (.050) & 0.783 (.060) & 0.773 (.083) & 0.871 (.082) & 0.832 & 0.722 \\
+ & MLP & 0.771 (.056) & 0.855 (.062) & \textbf{0.843} (.076) & 0.911 (.075) & 0.909 & 0.773 \\
+BERT-base, fine-tuned & linear & 0.770 (.030) & \textbf{0.857} (.041) & 0.822 (.055) & 0.914 (.050) & 0.883 & 0.763 \\
+ & MLP & \textbf{0.777} (.054) & 0.849 (.072) & 0.823 (.086) & 0.909 (.078) & 0.868 & \textbf{0.794} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Evaluation Protocol}
+Authors are split into five folds with stratified group $k$-fold (seed 0), so no author appears in both training and test data; each test fold holds 58--59 authors (545--548 chunks). Inside each training split, one sixth of the authors (39--40) form a development set that selects the regularization strength $C\in\{10^{-3},\dots,10^{2}\}$ of the sklearn heads, or the learning rate and epoch of fine-tuning, by macro-F1. We report macro-F1, which weights both classes equally despite the 2:1 imbalance, and ROC-AUC, which measures ranking without a threshold, at chunk and author level as mean and standard deviation (SD) over folds. Paired comparisons report the mean difference and the number of folds won; because the training sets overlap, we do not test significance formally.
+
+\subsection{Error Overlap and Within-Author Consistency}
+Using the out-of-fold predictions, which cover every chunk once, we mark each author as correctly or incorrectly classified and compare three models from different families: character TF-IDF, frozen MiniLM sentence with an MLP head, and fine-tuned BERT with a linear head. Within-author consistency is the share of an author's chunks in the author's majority predicted class (0.5 = evenly split, 1 = unanimous).
+
+\subsection{Language Profile}
+Following DLA \cite{schwartz2013}, we tokenize all tweets of an author with NLTK's tweet tokenizer \cite{bird2004} and extract 1--3-grams, keeping phrases whose pointwise mutual information exceeds twice their length and features used by at least 5\% of authors (1{,}730 features; \cite{schwartz2013} used 1\% of a much larger sample). Relative frequencies are Anscombe-transformed \cite{anscombe1948}. For each feature, ordinary least squares regresses the standardized continuous Openness score on the standardized feature with gender and age group as covariates; $p$-values of the coefficient $\beta$ are corrected with the Benjamini--Hochberg false discovery rate (FDR) \cite{benjamini1995} and with Bonferroni. Word clouds \cite{wordcloud} show the 40 features with the largest positive and negative $\beta$, sized by $|\beta|$ and shaded by the share of authors who use them. We also test two cues reported for essays \cite{mairesse2007}: the shares of words longer than six letters and of articles. This analysis is descriptive and uses all authors.
+
+\section{Results}
+
+% Optional benchmark figure (same numbers as Table I); uncomment if space allows.
+% \begin{figure*}[t]
+% \centering
+% \includegraphics[width=0.44\textwidth]{figures/benchmark_cv5.png}
+% \caption{Macro-F1 and AUC at chunk and author level. Small markers are single folds; large markers and bars are the mean $\pm$ SD over five folds; diamonds mark MLP heads.}
+% \label{fig:bench}
+% \end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\columnwidth]{figures/venn_authors.png}
+\caption{Authors classified correctly by character TF-IDF, frozen MiniLM sentence with an MLP head, and fine-tuned BERT with a linear head (pooled out-of-fold predictions). Region areas are equal and do not scale with counts.}
+\label{fig:venn}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/hard_authors.png}
+\caption{Who the models get wrong. A: authors per self-reported Openness score, split by how many of the three models in Fig.~\ref{fig:venn} classify them correctly; the dashed line is the median split. B: low-Openness authors missed by all three models versus those classified correctly by all three, as means in standard deviations of all 294 authors; ticks mark correctly classified high-Openness authors. Marker words are the FDR-significant features of Section~\ref{sec:lang}.}
+\label{fig:hard}
+\end{figure*}
+
+\subsection{Benchmark}
+Table~\ref{tab:main} summarizes the 15 configurations. All models clearly exceed the floor (chunk-level macro-F1 0.401), and author-level AUCs of 0.857--0.921 show that Openness is readable from tweets. The top tier, however, is tightly packed. Fine-tuned BERT with an MLP head reaches the highest chunk-level macro-F1 (0.777), but four configurations lie within 0.022 of it, including character TF-IDF (0.758), which it beats by only 0.019 on average (four of five folds), less than the fold-to-fold SD of either model. The only consistent author-level gap is frozen BERT with an MLP head over character TF-IDF (macro-F1 $+0.067$, all five folds). Rankings also shift between levels: character TF-IDF beats word TF-IDF on chunks ($+0.027$, all five folds) but not on authors ($-0.039$), although it has the highest author-level AUC (0.921).
+
+\emph{Heads and fine-tuning.} Frozen embeddings need a non-linear head: replacing the linear head with an MLP raises chunk-level macro-F1 by 0.036--0.077 (all five folds for MiniLM general and BERT). Fine-tuning helps mostly where the head is linear (BERT: $+0.064$, all five folds). With an MLP head it adds little for BERT ($+0.006$ on chunks, $-0.021$ on authors) and hurts MiniLM general ($-0.034$); only the sentence model, whose frozen features are weakest, gains ($+0.035$). Fine-tuning is also sensitive to its budget: a first run with four epochs at a fixed learning rate of $2\times10^{-5}$ scored 0.010--0.034 lower for every fine-tuned configuration, whereas with the full grid the selected epoch was the last one in only 9 of 30 runs.
+
+\emph{Sentence-semantic training.} Contrastive training on sentence pairs lowers the chunk-level macro-F1 of frozen MiniLM features with an MLP head from 0.755 to 0.711 (four of five folds); after fine-tuning, the sentence version is slightly ahead (0.751 versus 0.736 with linear heads, three of five folds). A ready-made sentence embedding therefore holds no more personality information than the general model it was trained from.
+
+\subsection{Who Is Misclassified}
+The three models in Fig.~\ref{fig:venn} classify 243, 246, and 248 of the 294 authors correctly, 208 of them in common; each is uniquely right for only five or six authors, so the three families capture largely the same signal. Errors concentrate on low-Openness authors, who make up 33\% of the sample but 16 of the 21 authors missed by all three models and 8 of the 10 missed by all 14. The same asymmetry holds for every model (Table~\ref{tab:main}): author-level recall is 0.827--0.970 for high-Openness authors but 0.546--0.794 for low ones, with character TF-IDF the most skewed (0.964 versus 0.546) and the BERT models the most balanced.
+
+\emph{Who are they?} Fig.~\ref{fig:hard} profiles these authors. The low class is a narrow band next to the threshold (89 of its 97 authors score 0.1, one step below the median), yet the 16 missed low authors score no higher than the 41 classified correctly by all three models; what separates the two groups is style. Missed low authors write like the high class, with more second-person words (median 2.1\% versus 1.6\% of word tokens, Mann--Whitney $p=0.031$) and more high-Openness marker words (3.3\% versus 2.1\%, $p=0.013$), and the models assign them a mean probability of high Openness of 0.72 (versus 0.20). They over-use \textit{to see}, \textit{almost}, \textit{heard}, \textit{believe}, \textit{we}, \textit{waiting for}, \textit{christmas}, and \textit{singing}, whereas correctly classified low authors over-use \textit{social media}, \textit{design}, \textit{mobile}, \textit{photo}, and \textit{job}, together with Italian function words such as \textit{che}, \textit{il}, and \textit{per} (no single word survives FDR). Five of the 16 are 50 or older, compared with 1 of the 41 (Fisher $p=0.005$). The five missed high-Openness authors show the mirror image: fewer second-person words, more low-Openness marker and Spanish words, and longer words (all $p<0.01$). Because the mean predicted probability follows Openness (Spearman $r=0.58$) rather than the other four traits ($|r|\le0.19$), these shared errors reflect a mismatch between writing style and self-report rather than confusion with another trait.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/consistency.png}
+\caption{Within-author consistency: share of each author's chunks in the author's majority predicted class (294 authors per model). Boxes show quartiles; dots are authors.}
+\label{fig:cons}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\columnwidth]{figures/openness_words.png}
+\caption{Language of higher (left) and lower (right) Openness from differential language analysis: the 40 words and phrases with the largest positive and negative standardized coefficients for the continuous Openness score, adjusted for gender and age group. Size is proportional to $|\beta|$; darker shades mark features used by more authors; underscores join the words of a phrase.}
+\label{fig:words}
+\end{figure}
+
+\subsection{Within-Author Consistency}
+In Fig.~\ref{fig:cons}, character TF-IDF labels an author's chunks most consistently (mean 0.877; unanimous for 47.6\% of authors), followed by fine-tuned BERT (0.862 and 0.861); frozen linear MiniLM models are the least consistent (0.770 and 0.777). For all 14 models, correctly classified authors receive more consistent predictions than misclassified ones (e.g., 0.905 versus 0.742 for character TF-IDF), so agreement across an author's chunks can serve as a confidence signal.
+
+\subsection{Language Profile}\label{sec:lang}
+Only 3 of the 1{,}730 features survive Bonferroni correction (\textit{you}, $\beta=0.31$; \textit{awesome}, $0.28$; \textit{pero}, $-0.25$) and 27 survive FDR $q<0.05$ (13 positive, 14 negative), so Fig.~\ref{fig:words} is exploratory. Higher Openness goes with conversational, person-directed language: \textit{you}, \textit{your}, \textit{awesome}, \textit{it's}, \textit{quite}, \textit{might}, \textit{because}, \textit{good night}. Lower Openness goes with technology and news vocabulary (\textit{technology}, \textit{science}, \textit{web}, \textit{social}, \textit{bbc}, \textit{impact}, \textit{video}) and with Spanish function words (\textit{pero}, \textit{con}, \textit{el}, \textit{por}, \textit{de}); 21 authors (7.1\%) use \textit{pero}. Non-English function words also appear on the low-Openness side of earlier Facebook clouds, there in Tagalog \cite[Fig.~S2]{schwartz2013}, \cite{kern2014}, so open-vocabulary profiles partly mark language communities.
+
+Several cues reported elsewhere do not replicate. The share of words longer than six letters is negatively related to Openness ($\beta=-0.29$, $p<0.001$) and the share of articles weakly so ($\beta=-0.12$, $p=0.052$), whereas long words and articles indicated Openness in essays \cite{mairesse2007} and \textit{of} and \textit{the} were among the strongest high-Openness features on Facebook \cite{eichstaedt2021}. Of the creative words linked to Openness in \cite{schwartz2013}, \textit{music} ($\beta=0.06$), \textit{writing} ($-0.06$), and \textit{dream} ($0.02$) show no relation and \textit{art} points the other way ($\beta=-0.14$, $p=0.014$). Only the second-person cue agrees with the essay findings \cite{mairesse2007}.
+
+\section{Conclusion}
+Openness is readable from tweets (author-level AUC up to 0.921), yet on 294 authors the representations are hard to separate: fine-tuned BERT leads character TF-IDF by 0.019 chunk-level macro-F1, less than one fold SD, and frozen BERT with an MLP head is best for authors (0.843). Sentence-semantic training did not improve frozen encoders ($-0.044$ chunk-level macro-F1 with an MLP head), and at the author level fine-tuned BERT did not outperform frozen BERT with an MLP head. The models mostly miss the same low-Openness authors, people who write in the conversational style of high scorers, and within-author consistency tracks correctness. In this sample, Openness separates conversational from informational tweeting rather than mirroring the creative vocabulary found on Facebook.
+
+\emph{Limitations.} With only 294 authors from one corpus and a single training run per fold, modest performance differences should be interpreted cautiously. BFI-10 labels \cite{rammstedt2007} take seven values and put 67 authors on the median, blurring the class boundary; inputs were truncated to 256 word pieces; the language profile is exploratory and confounded by language communities; and LLM-based prediction \cite{peters2024,marengo2026} was not evaluated. Next steps are modeling the continuous score, handling non-English tweets, and weighting an author's chunks by model agreement. Finally, automated personality inference from public text raises ethical and legal challenges for privacy and self-determination \cite{peters2024}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
